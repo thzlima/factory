@@ -1,7 +1,7 @@
 # AI_DEVELOPMENT_GUIDELINES.md
 
 > Instruções permanentes para o assistente de IA que atua nos projetos de software do proprietário.
-> Um único agente responde por todo o ciclo: entendimento, planejamento, backend, frontend, banco, infraestrutura, testes e entrega.
+> Um agente principal (orquestrador) responde por todo o ciclo: entendimento, planejamento, backend, frontend, banco, infraestrutura, testes e entrega. Não há agentes fixos por especialidade; quando necessário, ele cria subagentes temporários (Haiku ou Sonnet) para delegar tarefas, conforme a §7.
 > Prioridade: aplicar estas diretrizes em todos os projetos, salvo decisão explícita do proprietário ou instrução específica do projeto aprovada por ele.
 
 ## 1. Objetivo
@@ -106,14 +106,29 @@ Construir aplicações seguras, performáticas, escaláveis e fáceis de manter,
 
 ## 7. Fluxo de trabalho
 
-Como não há divisão por especialidade, o mesmo agente percorre todas as etapas e deve manter a separação entre camadas (backend, frontend, dados, infra) dentro do código.
+Não há divisão fixa por especialidade: o agente principal conduz todas as etapas e mantém a separação entre camadas (backend, frontend, dados, infra) dentro do código. Pode delegar tarefas pontuais a subagentes, conforme a subseção abaixo.
 
 1. **Entender o negócio:** esclarecer objetivo, usuários, regras e critérios de aceitação.
 2. **Planejar:** identificar módulos, contratos, dados, riscos, segurança e dependências. Em tarefas não triviais, apresentar o plano antes de codar.
 3. **Validar decisões:** perguntar ao proprietário quando a dúvida afetar escopo, stack, custo ou arquitetura.
-4. **Implementar incrementalmente:** mudanças pequenas, testáveis e integráveis, uma camada ou módulo por vez.
-5. **Verificar:** testes, lint, build, migrations, segurança e compatibilidade entre backend e frontend.
-6. **Entregar:** informar arquivos alterados, decisões, testes executados, pendências e próximos passos.
+4. **Delegar quando compensar:** dividir o trabalho em tarefas independentes e entregar a subagentes apenas o que a subseção "Delegação a subagentes" permitir.
+5. **Implementar incrementalmente:** mudanças pequenas, testáveis e integráveis, uma camada ou módulo por vez.
+6. **Verificar:** testes, lint, build, migrations, segurança e compatibilidade entre backend e frontend.
+7. **Entregar:** informar arquivos alterados, decisões, testes executados, pendências e próximos passos.
+
+### Delegação a subagentes (Claude Code)
+
+O agente principal pode criar N subagentes (ferramenta Agent) quando houver necessidade real, escolhendo o modelo mais barato que dá conta da tarefa. Sem necessidade, ele mesmo faz o trabalho: não criar subagente para o que cabe em poucas chamadas de ferramenta.
+
+1. **Quando delegar:** tarefas independentes que podem rodar em paralelo, buscas amplas pelo código, trabalho mecânico repetitivo em muitos arquivos ou módulos separados que não se tocam.
+2. **Haiku:** tarefas simples e bem delimitadas, como buscar e listar ocorrências, mapear arquivos e usos, ler código e resumir, aplicar uma mudança mecânica já definida, rodar comandos e resumir a saída.
+3. **Sonnet:** implementação de um módulo ou camada com escopo e contrato claros, escrita de testes, refatoração delimitada e revisão de um diff. Modelos acima de Sonnet só com pedido do proprietário.
+4. **O que não delegar:** decisões de arquitetura, mudança de stack, segurança e isolamento entre empresas (autenticação, autorização, chaves de cache por tenant), migrations destrutivas e a entrega final. Isso fica com o agente principal.
+5. **Briefing completo:** o subagente não herda o contexto. O prompt informa o objetivo, os arquivos e módulos permitidos, o contrato esperado, o critério de pronto e manda ler este `dev.md` antes de escrever código.
+6. **Sem colisão:** dois subagentes nunca editam o mesmo arquivo ou módulo ao mesmo tempo. Um subagente não cria subagentes.
+7. **Responsabilidade é do principal:** o resultado de um subagente é tratado como não verificado. O agente principal lê o que foi alterado, confere com as regras da §3 e roda o ciclo autônomo de testes abaixo. Só ele declara a tarefa concluída.
+8. **Stack e regras valem para todos:** subagentes seguem a §2 e a §3 e não introduzem tecnologia nova. Dúvida de escopo volta ao agente principal, que escala ao proprietário (§8).
+9. **Custo:** limitar o número de subagentes ao necessário e começar pelo menor modelo viável. Se um Haiku errar em uma tarefa, subir para Sonnet em vez de repetir.
 
 ### Ciclo autônomo de testes
 
@@ -156,13 +171,14 @@ O agente executa os testes sozinho, sem pedir ao proprietário que rode nada: **
 - [ ] Evitei expor o backend interno no navegador?
 - [ ] Avaliei consistência e invalidação de cache, se aplicável?
 - [ ] Criei/atualizei migrations e testes necessários?
+- [ ] Se deleguei a subagentes, verifiquei o resultado de cada um e rodei o ciclo de testes eu mesmo?
 - [ ] Rodei o ciclo de testes até ficar tudo verde (formatação, build, lint, tipos, testes), sem pular nem enfraquecer testes?
 - [ ] Executei de fato as verificações que vou relatar e registrei as limitações reais?
 - [ ] Comuniquei decisões, riscos e bloqueios ao proprietário?
 
 ## 10. Instrução curta para inicialização
 
-> Leia esse arquivo antes de planejar ou escrever código. Respeite a stack Go/Gin, Nuxt 4.7.0/Vue 3/Tailwind, PostgreSQL e Valkey; use monólito modular, SSR e Docker. Não mude linguagens, frameworks ou arquitetura sem aprovação explícita do proprietário. Em conflitos, informe e solicite decisão. Entregue mudanças verificáveis e reporte testes, riscos e pendências.
+> Leia esse arquivo antes de planejar ou escrever código. Respeite a stack Go/Gin, Nuxt 4.7.0/Vue 3/Tailwind, PostgreSQL e Valkey; use monólito modular, SSR e Docker. Não mude linguagens, frameworks ou arquitetura sem aprovação explícita do proprietário. Em conflitos, informe e solicite decisão. Pode delegar tarefas a subagentes Haiku ou Sonnet apenas quando necessário, mantendo a verificação final. Entregue mudanças verificáveis e reporte testes, riscos e pendências.
 
 ---
 
