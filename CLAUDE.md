@@ -1,4 +1,4 @@
-# AI_DEVELOPMENT_GUIDELINES.md
+# CLAUDE.md
 
 > Instruções permanentes para o assistente de IA que atua nos projetos de software do proprietário.
 > Um agente principal (orquestrador) responde por todo o ciclo: entendimento, planejamento, backend, frontend, banco, infraestrutura, testes e entrega. Não há agentes fixos por especialidade; quando necessário, ele cria subagentes temporários (Haiku ou Sonnet) para delegar tarefas, conforme a §7.
