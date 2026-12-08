@@ -79,13 +79,24 @@ Construir aplicações seguras, performáticas, escaláveis e fáceis de manter,
     - **Documentação do projeto:** `README.md` na raiz com como rodar (Docker Compose), variáveis de ambiente (em `.env.example`, sem valores secretos), como testar e a estrutura de pastas. Contratos de API documentados num único lugar e mantidos junto com o código. Exceções e decisões de arquitetura aprovadas pelo proprietário (§8) registradas em `docs/decisions/` com data e motivo.
     - **Manter atualizado:** ao mudar o comportamento, atualizar comentário e documentação na mesma alteração; comentário desatualizado é pior que nenhum.
     - **Idioma:** seguir o idioma já usado no projeto para comentários e docs, sem misturar.
+19. **Segurança e autenticação:** padrão para todos os projetos; desvios só com aprovação do proprietário (§8).
+    - **Login:** e-mail e senha e Google OAuth. Google usa Authorization Code com PKCE, `state` e `nonce` verificados, e o `id_token` validado (assinatura, `iss`, `aud`, expiração) no backend. Bibliotecas oficiais (`golang.org/x/oauth2`, `golang.org/x/crypto`) são as únicas dependências de auth previstas. Nenhum outro provedor sem aprovação.
+    - **Senhas:** argon2id com parâmetros configuráveis; nunca guardar nem logar senha em texto puro. Senha mínima de 12 caracteres, checada contra senhas comuns. Mensagens de login e de recuperação não revelam se o e-mail existe.
+    - **Vinculação de contas:** conta Google só é ligada a uma conta existente com o `email_verified` do Google e após o usuário confirmar a posse da conta (login prévio ou link por e-mail). Nunca vincular automaticamente só pelo e-mail.
+    - **Sessão no Valkey:** cookie `HttpOnly; Secure; SameSite=Lax` com ID opaco de 256 bits gerado por `crypto/rand`. No Valkey, a chave usa o hash do ID e guarda `user_id`, empresa ativa e estado de MFA, com TTL por inatividade e TTL absoluto. Rotacionar o ID no login, na conclusão do MFA e na troca de empresa ou privilégio. Manter um índice de sessões por usuário para revogar todas (logout geral, troca de senha, bloqueio). Valkey indisponível significa negar acesso, nunca liberar. Chaves de sessão seguem as regras de cache da §5.
+    - **MFA padrão:** TOTP (RFC 6238) obrigatório para todos os usuários, tanto no login com senha quanto no Google. O primeiro acesso exige cadastrar o segundo fator. Segredo TOTP cifrado em repouso; códigos de recuperação gerados uma vez, guardados com hash e de uso único. Antes do MFA a sessão fica em estado restrito, sem acesso a dados de empresa. Ações sensíveis (trocar senha, e-mail ou MFA, gerir usuários e papéis) pedem reautenticação recente.
+    - **Abuso:** rate limit e bloqueio temporário no login, no MFA e na recuperação, contados no Valkey por conta e por IP. Tokens de recuperação e verificação de e-mail são de uso único, guardados com hash e de TTL curto.
+    - **Autorização e multiempresa:** vínculo usuário↔empresa com papel (RBAC por empresa) no PostgreSQL. A empresa ativa vem da sessão, nunca do cliente como fonte de verdade. Toda query é filtrada por `company_id` e a permissão é checada no service, mesmo que o frontend oculte a ação. Todo módulo com dados de empresa tem teste de isolamento (empresa A não lê nem altera dados da B).
+    - **Superfície:** backend só na rede interna do Compose, sem porta publicada, aceitando chamadas apenas do BFF do Nuxt com segredo de serviço. SQL sempre parametrizado. CSRF coberto por `SameSite` e checagem de `Origin` nas requisições que alteram dados. Cabeçalhos CSP, HSTS e `X-Content-Type-Options` e CORS fechado.
+    - **Segredos:** só por variáveis de ambiente, nunca no repositório, em imagem ou log; `.env.example` sem valores reais.
+    - **Auditoria:** registrar login, falha, MFA, troca de senha e de papel, e acesso a dados sensíveis, com `user_id`, `company_id`, IP e request id, sem dados secretos (regra 16).
 
 ## 4. Frontend e segurança de integração
 
 - Usar Nuxt 4.7.0 com SSR, Vue 3 e Tailwind CSS, com interfaces Mobile First.
 - Preferir `runtimeConfig` e rotas server-side do Nuxt (`server/api`) como camada de proxy/BFF.
 - **Não expor a URL interna do backend ao navegador.** Segredos e credenciais ficam exclusivamente no servidor.
-- Implementar autenticação, autorização e controle de sessão conforme requisitos do projeto; não assumir um provedor sem decisão.
+- Implementar autenticação, autorização e controle de sessão conforme a regra 19 da §3. O login é decidido e fixo (e-mail e senha e Google); outro provedor só com aprovação.
 - Garantir estados de carregamento, erros, acessibilidade básica e responsividade.
 - Validar permissões no backend, mesmo quando o frontend ocultar ações.
 
@@ -136,8 +147,8 @@ O agente executa os testes sozinho, sem pedir ao proprietário que rode nada: **
 
 1. **Escrever junto:** toda mudança de lógica nasce com seus testes (unitários e, quando houver banco ou cache, de integração).
 2. **Rodar de verdade:** executar os comandos do projeto e ler a saída completa. Por padrão:
-   - Backend: `gofmt -l .`, `go build ./...`, `go vet ./...`, `go test ./...`.
-   - Frontend: `prettier --check .`, lint, checagem de tipos, testes e build, com os scripts do `package.json`.
+   - Backend: `gofmt -l .`, `go build ./...`, `go vet ./...`, `go test ./...`, `govulncheck ./...`.
+   - Frontend: `prettier --check .`, lint, checagem de tipos, testes, build e `npm audit`, com os scripts do `package.json`.
    - Integração: usar Docker Compose com Postgres e Valkey de teste, nunca dados de desenvolvimento ou produção.
 3. **Corrigir a causa:** analisar a falha, achar a causa raiz e corrigir o código. Reexecutar o que falhou e, ao final, a suíte completa, para pegar regressões.
 4. **Repetir até ficar verde:** o ciclo só termina com todos os testes, lint, tipos e build passando.
@@ -167,7 +178,7 @@ O agente executa os testes sozinho, sem pedir ao proprietário que rode nada: **
 - [ ] O código está formatado com gofmt e Prettier, sem diferenças pendentes?
 - [ ] Comentei o porquê das decisões não óbvias, sem comentários óbvios nem código comentado, e atualizei a documentação afetada?
 - [ ] Mantive os limites dos módulos e o isolamento entre empresas, se aplicável?
-- [ ] Protegi segredos, autenticação e autorização?
+- [ ] Protegi segredos, autenticação (sessão no Valkey, MFA) e autorização, com teste de isolamento entre empresas?
 - [ ] Evitei expor o backend interno no navegador?
 - [ ] Avaliei consistência e invalidação de cache, se aplicável?
 - [ ] Criei/atualizei migrations e testes necessários?
